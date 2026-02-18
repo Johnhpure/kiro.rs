@@ -8,21 +8,26 @@
 //! - 修改凭据优先级
 //! - 重置失败计数
 //! - 查询凭据余额
+//! - API 调用日志和统计
 //!
 //! # 使用
 //! ```ignore
 //! let admin_service = AdminService::new(token_manager.clone());
-//! let admin_state = AdminState::new(admin_api_key, admin_service);
+//! let log_store = ApiLogStore::with_defaults();
+//! let admin_state = AdminState::new(admin_api_key, admin_service, log_store);
 //! let admin_router = create_admin_router(admin_state);
 //! ```
 
+pub mod api_log;
 mod error;
 mod handlers;
+mod log_handlers;
 mod middleware;
 mod router;
 mod service;
 pub mod types;
 
+pub use api_log::ApiLogStore;
 pub use middleware::AdminState;
 pub use router::create_admin_router;
 pub use service::AdminService;

@@ -10,6 +10,7 @@ use axum::{
     response::{IntoResponse, Json, Response},
 };
 
+use super::api_log::ApiLogStore;
 use super::service::AdminService;
 use super::types::AdminErrorResponse;
 use crate::common::auth;
@@ -21,13 +22,20 @@ pub struct AdminState {
     pub admin_api_key: String,
     /// Admin 服务
     pub service: Arc<AdminService>,
+    /// API 日志存储
+    pub log_store: Arc<ApiLogStore>,
 }
 
 impl AdminState {
-    pub fn new(admin_api_key: impl Into<String>, service: AdminService) -> Self {
+    pub fn new(
+        admin_api_key: impl Into<String>,
+        service: AdminService,
+        log_store: ApiLogStore,
+    ) -> Self {
         Self {
             admin_api_key: admin_api_key.into(),
             service: Arc::new(service),
+            log_store: Arc::new(log_store),
         }
     }
 }

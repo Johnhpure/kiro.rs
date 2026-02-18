@@ -7,6 +7,7 @@ mod kiro;
 mod model;
 pub mod token;
 
+use std::net::SocketAddr;
 use std::sync::Arc;
 
 use clap::Parser;
@@ -101,13 +102,6 @@ async fn main() {
         tls_backend: config.tls_backend,
     });
 
-    // 构建 Anthropic API 路由（从第一个凭据获取 profile_arn）
-    let anthropic_app = anthropic::create_router_with_provider(
-        &api_key,
-        Some(kiro_provider),
-        first_credentials.profile_arn.clone(),
-    );
-
     // 构建 Admin API 路由（如果配置了非空的 admin_api_key）
     // 安全检查：空字符串被视为未配置，防止空 key 绕过认证
     let admin_key_valid = config
@@ -116,13 +110,39 @@ async fn main() {
         .map(|k| !k.trim().is_empty())
         .unwrap_or(false);
 
+    // 创建 API 日志存储（仅当 Admin API 启用时）
+    let log_store = if admin_key_valid {
+        match admin::ApiLogStore::with_defaults() {
+            Ok(store) => Some(Arc::new(store)),
+            Err(e) => {
+                tracing::error!("初始化日志数据库失败: {}", e);
+                std::process::exit(1);
+            }
+        }
+    } else {
+        None
+    };
+
+    // 构建 Anthropic API 路由（从第一个凭据获取 profile_arn）
+    let anthropic_app = anthropic::create_router_with_provider_and_log(
+        &api_key,
+        Some(kiro_provider),
+        first_credentials.profile_arn.clone(),
+        log_store.clone(),
+    );
+
     let app = if let Some(admin_key) = &config.admin_api_key {
         if admin_key.trim().is_empty() {
             tracing::warn!("admin_api_key 配置为空，Admin API 未启用");
             anthropic_app
         } else {
             let admin_service = admin::AdminService::new(token_manager.clone());
-            let admin_state = admin::AdminState::new(admin_key, admin_service);
+            // log_store 在此分支已确定存在
+            let admin_state = admin::AdminState::new(
+                admin_key,
+                admin_service,
+                Arc::try_unwrap(log_store.unwrap()).unwrap_or_else(|arc| (*arc).clone()),
+            );
             let admin_app = admin::create_admin_router(admin_state);
 
             // 创建 Admin UI 路由
@@ -153,10 +173,15 @@ async fn main() {
         tracing::info!("  POST /api/admin/credentials/:index/priority");
         tracing::info!("  POST /api/admin/credentials/:index/reset");
         tracing::info!("  GET  /api/admin/credentials/:index/balance");
+        tracing::info!("  GET  /api/admin/logs");
+        tracing::info!("  GET  /api/admin/logs/stream");
+        tracing::info!("  GET  /api/admin/stats");
         tracing::info!("Admin UI:");
         tracing::info!("  GET  /admin");
     }
 
     let listener = tokio::net::TcpListener::bind(&addr).await.unwrap();
-    axum::serve(listener, app).await.unwrap();
+    axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>())
+        .await
+        .unwrap();
 }

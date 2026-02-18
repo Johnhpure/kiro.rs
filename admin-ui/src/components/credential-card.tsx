@@ -1,12 +1,22 @@
 import { useState } from 'react'
 import { toast } from 'sonner'
-import { RefreshCw, ChevronUp, ChevronDown, Wallet, Trash2, Loader2 } from 'lucide-react'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import {
+  RefreshCw,
+  ChevronUp,
+  ChevronDown,
+  Wallet,
+  Trash2,
+  Check,
+  X,
+  Clock,
+  Shield,
+  AlertCircle,
+} from 'lucide-react'
+import { Card, CardContent, CardHeader } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Switch } from '@/components/ui/switch'
 import { Input } from '@/components/ui/input'
-import { Checkbox } from '@/components/ui/checkbox'
 import {
   Dialog,
   DialogContent,
@@ -15,7 +25,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import type { CredentialStatusItem, BalanceResponse } from '@/types/api'
+import type { CredentialStatusItem } from '@/types/api'
 import {
   useSetDisabled,
   useSetPriority,
@@ -26,36 +36,15 @@ import {
 interface CredentialCardProps {
   credential: CredentialStatusItem
   onViewBalance: (id: number) => void
-  selected: boolean
-  onToggleSelect: () => void
-  balance: BalanceResponse | null
-  loadingBalance: boolean
 }
 
-function formatLastUsed(lastUsedAt: string | null): string {
-  if (!lastUsedAt) return '从未使用'
-  const date = new Date(lastUsedAt)
-  const now = new Date()
-  const diff = now.getTime() - date.getTime()
-  if (diff < 0) return '刚刚'
-  const seconds = Math.floor(diff / 1000)
-  if (seconds < 60) return `${seconds} 秒前`
-  const minutes = Math.floor(seconds / 60)
-  if (minutes < 60) return `${minutes} 分钟前`
-  const hours = Math.floor(minutes / 60)
-  if (hours < 24) return `${hours} 小时前`
-  const days = Math.floor(hours / 24)
-  return `${days} 天前`
+function formatAuthMethodLabel(authMethod: string | null): string {
+  if (!authMethod) return '未知'
+  if (authMethod.toLowerCase() === 'idc') return 'IdC/Builder-ID/IAM'
+  return authMethod
 }
 
-export function CredentialCard({
-  credential,
-  onViewBalance,
-  selected,
-  onToggleSelect,
-  balance,
-  loadingBalance,
-}: CredentialCardProps) {
+export function CredentialCard({ credential, onViewBalance }: CredentialCardProps) {
   const [editingPriority, setEditingPriority] = useState(false)
   const [priorityValue, setPriorityValue] = useState(String(credential.priority))
   const [showDeleteDialog, setShowDeleteDialog] = useState(false)
@@ -105,18 +94,12 @@ export function CredentialCard({
         toast.success(res.message)
       },
       onError: (err) => {
-        toast.error('操作失败: ' + (err as Error).message)
+        toast.error('Operation failed: ' + (err as Error).message)
       },
     })
   }
 
   const handleDelete = () => {
-    if (!credential.disabled) {
-      toast.error('请先禁用凭据再删除')
-      setShowDeleteDialog(false)
-      return
-    }
-
     deleteCredential.mutate(credential.id, {
       onSuccess: (res) => {
         toast.success(res.message)
@@ -128,28 +111,65 @@ export function CredentialCard({
     })
   }
 
+  const formatExpiry = (expiresAt: string | null) => {
+    if (!expiresAt) return '未知'
+    const date = new Date(expiresAt)
+    const now = new Date()
+    const diff = date.getTime() - now.getTime()
+    if (diff < 0) return '已过期'
+    const minutes = Math.floor(diff / 60000)
+    if (minutes < 60) return `${minutes} 分钟`
+    const hours = Math.floor(minutes / 60)
+    if (hours < 24) return `${hours} 小时`
+    return `${Math.floor(hours / 24)} 天`
+  }
+
+  const isExpiringSoon = () => {
+    if (!credential.expiresAt) return false
+    const diff = new Date(credential.expiresAt).getTime() - Date.now()
+    return diff > 0 && diff < 3600000 // Less than 1 hour
+  }
+
   return (
     <>
-      <Card className={credential.isCurrent ? 'ring-2 ring-primary' : ''}>
-        <CardHeader className="pb-2">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Checkbox
-                checked={selected}
-                onCheckedChange={onToggleSelect}
-              />
-              <CardTitle className="text-lg flex items-center gap-2">
-                {credential.email || `凭据 #${credential.id}`}
+      <Card
+        className={`relative overflow-hidden transition-all duration-200 ${
+          credential.isCurrent
+            ? 'ring-2 ring-primary/50 border-primary/30'
+            : credential.disabled
+            ? 'opacity-60'
+            : 'hover:border-border/80'
+        }`}
+      >
+        {/* Current indicator */}
+        {credential.isCurrent && (
+          <div className="absolute top-0 left-0 right-0 h-0.5 bg-gradient-to-r from-primary/50 via-primary to-primary/50" />
+        )}
+
+        <CardHeader className="pb-3">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="font-mono text-lg font-semibold">#{credential.id}</span>
+              <div className="flex items-center gap-1.5 flex-wrap">
                 {credential.isCurrent && (
-                  <Badge variant="success">当前</Badge>
+                  <Badge variant="success" className="text-[10px] px-1.5">
+                    当前
+                  </Badge>
                 )}
                 {credential.disabled && (
-                  <Badge variant="destructive">已禁用</Badge>
+                  <Badge variant="destructive" className="text-[10px] px-1.5">
+                    已禁用
+                  </Badge>
                 )}
-              </CardTitle>
+                {credential.failureCount > 0 && (
+                  <Badge variant="warning" className="text-[10px] px-1.5">
+                    {credential.failureCount} 次失败
+                  </Badge>
+                )}
+              </div>
             </div>
-            <div className="flex items-center gap-2">
-              <span className="text-sm text-muted-foreground">启用</span>
+            <div className="flex items-center gap-2 shrink-0">
+              <span className="text-xs text-muted-foreground">启用</span>
               <Switch
                 checked={!credential.disabled}
                 onCheckedChange={handleToggleDisabled}
@@ -158,19 +178,25 @@ export function CredentialCard({
             </div>
           </div>
         </CardHeader>
+
         <CardContent className="space-y-4">
-          {/* 信息网格 */}
-          <div className="grid grid-cols-2 gap-4 text-sm">
-            <div>
-              <span className="text-muted-foreground">优先级：</span>
+          {/* Info Grid */}
+          <div className="grid grid-cols-2 gap-3 text-sm">
+            {/* Priority */}
+            <div className="space-y-1">
+              <span className="text-xs text-muted-foreground flex items-center gap-1">
+                <ChevronUp className="h-3 w-3" />
+                优先级
+              </span>
               {editingPriority ? (
-                <div className="inline-flex items-center gap-1 ml-1">
+                <div className="flex items-center gap-1">
                   <Input
                     type="number"
                     value={priorityValue}
                     onChange={(e) => setPriorityValue(e.target.value)}
-                    className="w-16 h-7 text-sm"
+                    className="h-7 w-14 text-sm font-mono px-2"
                     min="0"
+                    autoFocus
                   />
                   <Button
                     size="sm"
@@ -179,7 +205,7 @@ export function CredentialCard({
                     onClick={handlePriorityChange}
                     disabled={setPriority.isPending}
                   >
-                    ✓
+                    <Check className="h-3.5 w-3.5" />
                   </Button>
                   <Button
                     size="sm"
@@ -190,80 +216,78 @@ export function CredentialCard({
                       setPriorityValue(String(credential.priority))
                     }}
                   >
-                    ✕
+                    <X className="h-3.5 w-3.5" />
                   </Button>
                 </div>
               ) : (
-                <span
-                  className="font-medium cursor-pointer hover:underline ml-1"
+                <button
+                  className="font-mono font-medium hover:text-primary transition-colors cursor-pointer text-left"
                   onClick={() => setEditingPriority(true)}
                 >
                   {credential.priority}
-                  <span className="text-xs text-muted-foreground ml-1">(点击编辑)</span>
-                </span>
+                </button>
               )}
             </div>
-            <div>
-              <span className="text-muted-foreground">失败次数：</span>
-              <span className={credential.failureCount > 0 ? 'text-red-500 font-medium' : ''}>
+
+            {/* Auth Method */}
+            <div className="space-y-1">
+              <span className="text-xs text-muted-foreground flex items-center gap-1">
+                <Shield className="h-3 w-3" />
+                认证方式
+              </span>
+              <span className="font-medium truncate block">
+                {formatAuthMethodLabel(credential.authMethod)}
+              </span>
+            </div>
+
+            {/* Token Expiry */}
+            <div className="space-y-1">
+              <span className="text-xs text-muted-foreground flex items-center gap-1">
+                <Clock className="h-3 w-3" />
+                Token 有效期
+              </span>
+              <span
+                className={`font-medium ${
+                  isExpiringSoon() ? 'text-warning' : ''
+                }`}
+              >
+                {formatExpiry(credential.expiresAt)}
+              </span>
+            </div>
+
+            {/* Failures */}
+            <div className="space-y-1">
+              <span className="text-xs text-muted-foreground flex items-center gap-1">
+                <AlertCircle className="h-3 w-3" />
+                失败次数
+              </span>
+              <span
+                className={`font-medium ${
+                  credential.failureCount > 0 ? 'text-destructive' : ''
+                }`}
+              >
                 {credential.failureCount}
               </span>
             </div>
-            <div>
-              <span className="text-muted-foreground">订阅等级：</span>
-              <span className="font-medium">
-                {loadingBalance ? (
-                  <Loader2 className="inline w-3 h-3 animate-spin" />
-                ) : balance?.subscriptionTitle || '未知'}
-              </span>
-            </div>
-            <div>
-              <span className="text-muted-foreground">成功次数：</span>
-              <span className="font-medium">{credential.successCount}</span>
-            </div>
-            <div className="col-span-2">
-              <span className="text-muted-foreground">最后调用：</span>
-              <span className="font-medium">{formatLastUsed(credential.lastUsedAt)}</span>
-            </div>
-            <div className="col-span-2">
-              <span className="text-muted-foreground">剩余用量：</span>
-              {loadingBalance ? (
-                <span className="text-sm ml-1">
-                  <Loader2 className="inline w-3 h-3 animate-spin" /> 加载中...
-                </span>
-              ) : balance ? (
-                <span className="font-medium ml-1">
-                  {balance.remaining.toFixed(2)} / {balance.usageLimit.toFixed(2)}
-                  <span className="text-xs text-muted-foreground ml-1">
-                    ({(100 - balance.usagePercentage).toFixed(1)}% 剩余)
-                  </span>
-                </span>
-              ) : (
-                <span className="text-sm text-muted-foreground ml-1">未知</span>
-              )}
-            </div>
-            {credential.hasProxy && (
-              <div className="col-span-2">
-                <span className="text-muted-foreground">代理：</span>
-                <span className="font-medium">{credential.proxyUrl}</span>
-              </div>
-            )}
-            {credential.hasProfileArn && (
-              <div className="col-span-2">
-                <Badge variant="secondary">有 Profile ARN</Badge>
-              </div>
-            )}
           </div>
 
-          {/* 操作按钮 */}
-          <div className="flex flex-wrap gap-2 pt-2 border-t">
+          {/* Profile ARN Badge */}
+          {credential.hasProfileArn && (
+            <Badge variant="secondary" className="text-[10px]">
+              有 Profile ARN
+            </Badge>
+          )}
+
+          {/* Action Buttons */}
+          <div className="flex flex-wrap gap-1.5 pt-3 border-t">
             <Button
               size="sm"
               variant="outline"
               onClick={handleReset}
               disabled={resetFailure.isPending || credential.failureCount === 0}
+              className="h-8 text-xs gap-1.5"
             >
-              <RefreshCw className="h-4 w-4 mr-1" />
+              <RefreshCw className="h-3.5 w-3.5" />
               重置失败
             </Button>
             <Button
@@ -275,14 +299,16 @@ export function CredentialCard({
                   { id: credential.id, priority: newPriority },
                   {
                     onSuccess: (res) => toast.success(res.message),
-                    onError: (err) => toast.error('操作失败: ' + (err as Error).message),
+                    onError: (err) =>
+                      toast.error('操作失败: ' + (err as Error).message),
                   }
                 )
               }}
               disabled={setPriority.isPending || credential.priority === 0}
+              className="h-8 w-8 p-0"
+              title="提高优先级"
             >
-              <ChevronUp className="h-4 w-4 mr-1" />
-              提高优先级
+              <ChevronUp className="h-3.5 w-3.5" />
             </Button>
             <Button
               size="sm"
@@ -293,21 +319,24 @@ export function CredentialCard({
                   { id: credential.id, priority: newPriority },
                   {
                     onSuccess: (res) => toast.success(res.message),
-                    onError: (err) => toast.error('操作失败: ' + (err as Error).message),
+                    onError: (err) =>
+                      toast.error('操作失败: ' + (err as Error).message),
                   }
                 )
               }}
               disabled={setPriority.isPending}
+              className="h-8 w-8 p-0"
+              title="降低优先级"
             >
-              <ChevronDown className="h-4 w-4 mr-1" />
-              降低优先级
+              <ChevronDown className="h-3.5 w-3.5" />
             </Button>
             <Button
               size="sm"
               variant="default"
               onClick={() => onViewBalance(credential.id)}
+              className="h-8 text-xs gap-1.5"
             >
-              <Wallet className="h-4 w-4 mr-1" />
+              <Wallet className="h-3.5 w-3.5" />
               查看余额
             </Button>
             <Button
@@ -315,16 +344,16 @@ export function CredentialCard({
               variant="destructive"
               onClick={() => setShowDeleteDialog(true)}
               disabled={!credential.disabled}
-              title={!credential.disabled ? '需要先禁用凭据才能删除' : undefined}
+              className="h-8 w-8 p-0 ml-auto"
+              title={!credential.disabled ? '需要先禁用凭据才能删除' : '删除凭据'}
             >
-              <Trash2 className="h-4 w-4 mr-1" />
-              删除
+              <Trash2 className="h-3.5 w-3.5" />
             </Button>
           </div>
         </CardContent>
       </Card>
 
-      {/* 删除确认对话框 */}
+      {/* Delete Confirmation Dialog */}
       <Dialog open={showDeleteDialog} onOpenChange={setShowDeleteDialog}>
         <DialogContent>
           <DialogHeader>
@@ -333,7 +362,7 @@ export function CredentialCard({
               您确定要删除凭据 #{credential.id} 吗？此操作无法撤销。
             </DialogDescription>
           </DialogHeader>
-          <DialogFooter>
+          <DialogFooter className="gap-2 sm:gap-0">
             <Button
               variant="outline"
               onClick={() => setShowDeleteDialog(false)}
@@ -344,7 +373,7 @@ export function CredentialCard({
             <Button
               variant="destructive"
               onClick={handleDelete}
-              disabled={deleteCredential.isPending || !credential.disabled}
+              disabled={deleteCredential.isPending}
             >
               确认删除
             </Button>

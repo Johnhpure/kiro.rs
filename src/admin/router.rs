@@ -11,6 +11,7 @@ use super::{
         get_load_balancing_mode, reset_failure_count, set_credential_disabled,
         set_credential_priority, set_load_balancing_mode,
     },
+    log_handlers::{get_api_logs, get_token_stats, stream_logs_sse},
     middleware::{AdminState, admin_auth_middleware},
 };
 
@@ -26,6 +27,9 @@ use super::{
 /// - `GET /credentials/:id/balance` - 获取凭据余额
 /// - `GET /config/load-balancing` - 获取负载均衡模式
 /// - `PUT /config/load-balancing` - 设置负载均衡模式
+/// - `GET /logs` - 获取 API 日志列表
+/// - `GET /logs/stream` - SSE 实时日志流
+/// - `GET /stats` - 获取 Token 统计数据
 ///
 /// # 认证
 /// 需要 Admin API Key 认证，支持：
@@ -46,6 +50,10 @@ pub fn create_admin_router(state: AdminState) -> Router {
             "/config/load-balancing",
             get(get_load_balancing_mode).put(set_load_balancing_mode),
         )
+        // 日志和统计端点
+        .route("/logs", get(get_api_logs))
+        .route("/logs/stream", get(stream_logs_sse))
+        .route("/stats", get(get_token_stats))
         .layer(middleware::from_fn_with_state(
             state.clone(),
             admin_auth_middleware,

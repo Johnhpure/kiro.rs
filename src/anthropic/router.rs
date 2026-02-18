@@ -1,5 +1,7 @@
 //! Anthropic API 路由配置
 
+use std::sync::Arc;
+
 use axum::{
     Router,
     extract::DefaultBodyLimit,
@@ -7,6 +9,7 @@ use axum::{
     routing::{get, post},
 };
 
+use crate::admin::api_log::ApiLogStore;
 use crate::kiro::provider::KiroProvider;
 
 use super::{
@@ -39,12 +42,25 @@ pub fn create_router_with_provider(
     kiro_provider: Option<KiroProvider>,
     profile_arn: Option<String>,
 ) -> Router {
+    create_router_with_provider_and_log(api_key, kiro_provider, profile_arn, None)
+}
+
+/// 创建带有 KiroProvider 和日志存储的 Anthropic API 路由
+pub fn create_router_with_provider_and_log(
+    api_key: impl Into<String>,
+    kiro_provider: Option<KiroProvider>,
+    profile_arn: Option<String>,
+    log_store: Option<Arc<ApiLogStore>>,
+) -> Router {
     let mut state = AppState::new(api_key);
     if let Some(provider) = kiro_provider {
         state = state.with_kiro_provider(provider);
     }
     if let Some(arn) = profile_arn {
         state = state.with_profile_arn(arn);
+    }
+    if let Some(store) = log_store {
+        state = state.with_log_store(store);
     }
 
     // 需要认证的 /v1 路由

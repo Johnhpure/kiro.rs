@@ -706,6 +706,11 @@ impl MultiTokenManager {
         }
     }
 
+    /// 获取当前活动凭据 ID
+    pub fn current_id(&self) -> u64 {
+        *self.current_id.lock()
+    }
+
     /// 获取 API 调用上下文
     ///
     /// 返回绑定了 id、credentials 和 token 的调用上下文
